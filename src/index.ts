@@ -1,8 +1,9 @@
 import express from "express";
 import mongoose from "mongoose";
 import jwt from "jsonwebtoken";
-import { ContentModel, UserModel } from "./db.js";
+import { ContentModel, LinkModel, UserModel } from "./db.js";
 import { UserMiddleware } from "./middleware.js";
+import { random } from "./utils.js";
 const JWT_PASSWORD = "123123";
 
 
@@ -99,11 +100,78 @@ app.delete("/api/v1/content", UserMiddleware, async (req, res) => {
 
 })
 
-app.post("/api/v1/brain/share", (req, res) => {
+app.post("/api/v1/brain/share", UserMiddleware, async (req, res) => {
+    const share = req.body.share;
+    //if same person send req twice,then some bad things will happen so search about this thing
+    if (share){
+        //-----
+        const existingLink = await LinkModel.findOne({
+            //@ts-ignore
+            userId: req.userId
+        });
 
+        if (existingLink) {
+            res.json({
+                hash: existingLink.hash
+            })
+            return;
+        }
+        //-----
+
+        const hash = random(10);
+        await LinkModel.create({
+            // @ts-ignore
+            userId: req.userId,
+            hash: hash
+        })
+        res.json({
+            message : "/share/" + hash
+        })
+    } else {
+        await LinkModel.deleteOne({
+            // @ts-ignore
+            userId: req.userId,
+        });
+        res.json({
+            message: "removed link"
+        })
+    }
+    
+ 
 })
 
-app.get("/api/v1/brain/:shareLink", (req, res) => {
+app.get("/api/v1/brain/:shareLink", async (req, res) => {
+    const hash = req.params.shareLink;
+    const link = await LinkModel.findOne({
+        hash
+        // or hash : hash
+    })
+    if (!link) {
+        res.status(441).json({
+            message: "soory incoorect input(user do not want to share its second brain,removed the shareable link"
+        })
+        return; //this is called early return in java(put this below code in else also)
+    }
+    // userid mil gyi abh us userid ka brain nikalna hain
+    //yeh else main likh lo ya nhi mrzi becoze early return
+    const content = await ContentModel.find({
+        userId: link.userId
+    })
+    const user = await UserModel.findOne({
+        _id: link.userId
+    })
+    if (!user){
+        res.status(441).json({
+            message: "user not found,error should ideally not happen"
+        })
+        return;
+
+    }
+    res.json({
+        username: user.username,
+        content: content
+
+    })
 
 })
 
